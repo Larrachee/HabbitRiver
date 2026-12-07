@@ -1,0 +1,30 @@
+# HabitRiver: aturan Snort lokal (Snort 2.9.x). SID 1000000+ dipakai khusus proyek ini.
+# Aplikasi dilayani Nginx di port 8080 (HTTP polos di mode lokal, jadi isi request terbaca).
+# Aturan ber-detection_filter hanya memberi alert setelah ambang terlampaui.
+# Snort hanya MENDETEKSI (IDS); tidak memblokir.
+
+# ------------------------------------------------------------------ T-01 brute force
+# Server membalas 401 berulang ke satu klien (login gagal / token tidak valid)
+alert tcp any 8080 -> any any (msg:"HR T-01 respons 401 berulang ke satu klien (login gagal)"; flow:from_server,established; content:"HTTP/1.1 401"; depth:12; detection_filter:track by_dst, count 5, seconds 60; classtype:attempted-user; sid:1000001; rev:1;)
+
+# Satu sumber mengirim banyak POST ke /api/auth/ (login atau register)
+alert tcp any any -> any 8080 (msg:"HR T-01 laju POST /api/auth/ tinggi dari satu sumber"; flow:to_server,established; content:"POST /api/auth/"; depth:16; detection_filter:track by_src, count 6, seconds 60; classtype:attempted-user; sid:1000002; rev:1;)
+
+# Rate limit aplikasi menolak klien (HTTP 429): bukti kontrol T-01/T-07 bekerja
+alert tcp any 8080 -> any any (msg:"HR T-01 rate limit aplikasi aktif (respons 429)"; flow:from_server,established; content:"HTTP/1.1 429"; depth:12; classtype:attempted-dos; sid:1000005; rev:1;)
+
+# ------------------------------------------------------------------ T-04/T-05 akses ditolak
+alert tcp any 8080 -> any any (msg:"HR T-04 respons 403 berulang ke satu klien (akses ditolak)"; flow:from_server,established; content:"HTTP/1.1 403"; depth:12; detection_filter:track by_dst, count 5, seconds 60; classtype:attempted-user; sid:1000004; rev:1;)
+
+# ------------------------------------------------------------------ T-06 injection
+# Operator Mongo di body JSON, mis. {"username":{"$ne":null}}  (|22 24| = tanda kutip + dolar)
+alert tcp any any -> any 8080 (msg:"HR T-06 percobaan NoSQL injection (operator Mongo di body)"; flow:to_server,established; content:"|22 24|"; pcre:"/\x22\x24(ne|gt|gte|lt|lte|regex|where|or|and|in|nin|exists)\x22\s*:/i"; classtype:web-application-attack; sid:1000003; rev:1;)
+
+# ------------------------------------------------------------------ T-15 pemindaian jaringan
+alert tcp any any -> $HOME_NET any (msg:"HR T-15 kemungkinan SYN scan (banyak SYN dari satu sumber)"; flags:S,12; detection_filter:track by_src, count 20, seconds 5; classtype:attempted-recon; sid:1000010; rev:1;)
+
+alert icmp any any -> $HOME_NET any (msg:"HR T-15 ICMP ping sweep"; itype:8; detection_filter:track by_src, count 5, seconds 5; classtype:attempted-recon; sid:1000011; rev:1;)
+
+# ------------------------------------------------------------------ T-16 SSH dari LAN
+# Catatan: SSH lewat Tailscale hanya terlihat di instance Snort yang memantau tailscale0.
+alert tcp any any -> $HOME_NET 22 (msg:"HR T-16 koneksi SSH baru berulang dari satu sumber"; flags:S,12; detection_filter:track by_src, count 8, seconds 60; classtype:attempted-admin; sid:1000020; rev:1;)
