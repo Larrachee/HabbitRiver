@@ -117,7 +117,7 @@ app.post('/api/habits', auth, async (req, res) => {
 app.put('/api/habits/:id', auth, validId, async (req, res) => {
   const p = habitSchema.safeParse(req.body);
   if (!p.success) return res.status(400).json({ error: 'Input tidak valid' });
-  const h = await Habit.findOneAndUpdate({ _id: req.params.id, userId: req.user.id }, p.data, { new: true });
+  const h = await Habit.findOneAndUpdate({ _id: req.params.id, userId: req.user.id }, p.data, { returnDocument: 'after' });
   h ? res.json(h) : res.status(404).json({ error: 'Habit tidak ditemukan' });
 });
 
@@ -256,7 +256,7 @@ app.patch('/api/admin/users/:id/role', auth, requireRole('admin'), validId, asyn
   if (req.params.id === String(req.user.id)) return res.status(400).json({ error: 'Tidak bisa mengubah role sendiri' });
   const p = z.object({ role: z.enum(['user', 'admin']) }).safeParse(req.body);
   if (!p.success) return res.status(400).json({ error: 'Input tidak valid' });
-  const u = await User.findByIdAndUpdate(req.params.id, { role: p.data.role }, { new: true }).select('-passwordHash');
+  const u = await User.findByIdAndUpdate(req.params.id, { role: p.data.role }, { returnDocument: 'after' }).select('-passwordHash');
   if (!u) return res.status(404).json({ error: 'User tidak ditemukan' });
   audit('ROLE_CHANGED', req, req.user.id, `${u.username} -> ${p.data.role}`);
   res.json(u);
